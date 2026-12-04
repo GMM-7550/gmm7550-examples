@@ -45,15 +45,19 @@ entity usb3 is
     usb1_vp     : inout std_logic;
     usb1_vm     : inout std_logic;
     usb1_rcv    : in    std_logic;
-    usb1_busdet : in    std_logic;
     usb1_oe_n   : out   std_logic;
     usb1_con    : out   std_logic;
     usb1_sus    : out   std_logic;
+    usb1_busdet : in    std_logic;
 
     tck_i       : in    std_logic;
     tms_i       : in    std_logic;
     tdi_i       : in    std_logic;
     tdo_o       : out   std_logic;
+
+    dbg_csn     : out   std_logic;
+    dbg_clk     : out   std_logic;
+    dbg_q       : out   std_logic_vector(3 downto 0);
 
     led_green   : out   std_logic;
     led_red_n   : out   std_logic
@@ -66,6 +70,7 @@ architecture rtl of usb3 is
   signal ila_clk  : std_logic;
 
   signal btn_a, btn_b, p1ms : std_logic;
+  signal usb1_bdt_n : std_logic;
 
   signal cc_rst_n : std_logic;
   signal rst_sync : std_logic_vector(2 downto 0);
@@ -76,11 +81,16 @@ architecture rtl of usb3 is
   signal sys_clk  : std_logic;
 
   signal ulpi_phy_rst  : std_logic;
-  signal ulpi_init_rst : std_logic;
+  signal ulpi_phy_reset: std_logic;
+
+  signal ulpi_init_rst  : std_logic;
+  signal ulpi_init_reset: std_logic;
 
   signal ulpi_dat_i : std_logic_vector(7 downto 0);
   signal ulpi_dat_o : std_logic_vector(7 downto 0);
   signal ulpi_oe    : std_logic;
+  signal ulpi_stp_o : std_logic;
+
   signal ulpi_init_done : std_logic;
 
   signal clk48      : std_logic;
@@ -90,6 +100,15 @@ architecture rtl of usb3 is
   signal usb1_reset : std_logic;
 
 begin
+
+  dbg_csn <= '1';
+  dbg_clk <= clk48;
+
+  dbg_q <= (
+    0 => ulpi_dir,
+    1 => ulpi_stp_o,
+    3 => ulpi_oe,
+    others => '0');
 
   uart_tx <= 'Z';
 
@@ -104,11 +123,11 @@ begin
   pd_src_en  <= '0';
   pd_disc    <= '0';
 
-  usb1_vp   <= 'Z';
-  usb1_vm   <= 'Z';
-  usb1_oe_n <= '1';
-  usb1_con  <= ulpi_init_done; -- '0';
-  usb1_sus  <= '0';
+  -- usb1_vp   <= 'Z';
+  -- usb1_vm   <= 'Z';
+  -- usb1_oe_n <= '1';
+  -- usb1_con  <= ulpi_init_done; -- '0';
+  -- usb1_sus  <= '0';
 
   led_green <= reset; -- ulpi_init_done;
   led_red_n <= not ulpi_init_rst;
@@ -187,13 +206,21 @@ begin
       d => ubtn_b,
       q => btn_b);
 
-  -- User reset (power-on combined with de-bounced button B and target USB Vbus)
+  debounce_bdt: entity work.debounce
+    port map (
+      clk => sys_clk,
+      reset => rst,
+      p1ms => p1ms,
+      d => usb1_busdet,
+      q => usb1_bdt_n);
+
+  -- User reset (power-on combined with de-bounced button B)
   p_reset: process(sys_clk, rst) is
   begin
     if rst = '1' then
       reset_sync <= (others => '0');
     elsif rising_edge(sys_clk) then
-      if btn_b = '1' or usb1_busdet = '0' then
+      if btn_b = '1' then
         reset_sync <= (others => '0');
       else
         reset_sync <= '1' & reset_sync(reset_sync'left downto 1);
@@ -204,42 +231,71 @@ begin
   reset <= not reset_sync(0);
 
   -- Reset chain
+  ulpi_phy_rst <= reset or usb1_bdt_n;
+
   phy_rst_i: entity work.rst_delay
     generic map (
       DELAY => 10)
     port map (
       clk_i => sys_clk,
-      rst_i => reset,
-      rst_o => ulpi_phy_rst);
+      rst_i => ulpi_phy_rst,
+      rst_o => ulpi_phy_reset);
 
-  ulpi_rst_n <= not ulpi_phy_rst;
+  ulpi_rst_n <= not ulpi_phy_reset;
+
+  ulpi_init_rst <= ulpi_phy_reset;
 
   ulpi_rst_i: entity work.rst_delay
     generic map (
       DELAY => 10)
     port map (
       clk_i => ulpi_clk,
-      rst_i => ulpi_phy_rst,
-      rst_o => ulpi_init_rst);
+      rst_i => ulpi_init_rst,
+      rst_o => ulpi_init_reset);
 
   -- Switch ULPI PHY to Audio mode (to connect D+/D- lines to USB 1 transceiver)
   ulpi_init_i: entity work.ulpi_init_seq
     port map (
-      clk_i  => ulpi_clk, -- 60 MHz input from a PHY
-      rst_i  => ulpi_init_rst,
+      clk_i  => ulpi_clk,
+      rst_i  => ulpi_init_reset,
       -- ULPI Signals
       dir    => ulpi_dir,
       nxt    => ulpi_nxt,
-      stp    => ulpi_stp,
+      stp    => ulpi_stp_o,
       dat_i  => ulpi_dat_i,
       dat_o  => ulpi_dat_o,
       dat_oe => ulpi_oe,
       done   => ulpi_init_done);
 
-  ulpi_dat_i <= ulpi_d when ulpi_oe = '0' else (others => '0');
-  ulpi_d <= ulpi_dat_o when ulpi_oe = '1' else (others => 'Z');
+  ulpi_stp_i: component CC_OBUF
+    generic map (
+      SLEW => "FAST")
+    port map (
+      A => ulpi_stp_o,
+      O => ulpi_stp);
+
+  ulpi_d_drv: for i in 7 downto 0 generate
+    ulpi_d_i: component CC_IOBUF
+      generic map (
+        PULLDOWN => 1,
+        SLEW => "FAST")
+      port map (
+        A => ulpi_dat_o(i),
+        T => not ulpi_oe,
+        Y => ulpi_dat_i(i),
+        IO => ulpi_d(i));
+  end generate;
 
   usb1_rst <= reset or not pll48_lock or not ulpi_init_done;
+
+  ila_clk <= ulpi_clk;
+  ila_data <= (
+    7 downto 0 => ulpi_dat_o,
+    8  => ulpi_oe,
+    9  => ulpi_stp_o,
+    10 => ulpi_dir,
+    11 => ulpi_nxt,
+    others => '0');
 
   usb1_rst_p: entity work.rst_delay
     generic map (
@@ -249,14 +305,27 @@ begin
       rst_i => usb1_rst,
       rst_o => usb1_reset);
 
+  usb1_oe_n <= '1';
+  usb1_sus  <= '0';
+  usb1_con  <= '0';
+  -- usb1_sie_i: entity usb.fs_sie
+  --   port map (
+  --     clk48   => clk48,
+  --     reset   => usb1_reset,
+
+  --     debug   => ila_data,
+
+  --     -- I/O to ST micro STUSB03E transceiver
+  --     fs_dp   => usb1_vp,
+  --     fs_dm   => usb1_vm,
+  --     fs_rcv  => usb1_rcv,
+  --     fs_oen  => usb1_oe_n,
+  --     fs_con  => usb1_con,
+  --     fs_sus  => usb1_sus,
+  --     fs_bdet => '1'); -- it's already accounted for in the reset and clk48 signals
+
   -- In-system Logic Analyzer
-  ila_clk  <= sys_clk;
-  ila_data <= (15 => reset,
-               16 => pll48_lock,
-               17 => ulpi_init_rst,
-               18 => ulpi_init_done,
-               19 => usb1_reset,
-               others => '0');
+  -- ila_clk  <= clk48;
 
   i_la: entity work.la
     generic map (
