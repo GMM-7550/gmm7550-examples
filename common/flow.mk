@@ -38,7 +38,8 @@ define run_synthesis
   @echo "### Analyze VHDL files"
   @for f in `$(GHDL) elab-order $(GHDL_FLAGS) --warn-no-binding $(TOP)`; do \
     echo "  " `basename $$f`; \
-    $(GHDL) analyze $(GHDL_FLAGS) --workdir=$(SYNTHDIR) -P$(SYNTHDIR)  --warn-no-default-binding $$f; \
+    $(GHDL) analyze $(GHDL_FLAGS) --workdir=$(SYNTHDIR) \
+            -P$(SYNTHDIR) --warn-no-default-binding $$f || exit 1; \
   done
   @echo
   @echo "### Run Yosys synthesis for" $(TOP)
