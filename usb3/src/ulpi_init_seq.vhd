@@ -8,10 +8,10 @@ entity ulpi_init_seq is
     ULPI_DAT_1 : std_logic_vector(7 downto 0) := x"48";
     ULPI_REG_2 : std_logic_vector(5 downto 0) := "011001"; -- 0x19
     ULPI_DAT_2 : std_logic_vector(7 downto 0) := x"30";
-    ULPI_REG_3 : std_logic_vector(5 downto 0) := "001000"; -- 0x08 set
-    ULPI_DAT_3 : std_logic_vector(7 downto 0) := x"08";
-    ULPI_REG_4 : std_logic_vector(5 downto 0) := "001000"; -- 0x08 set
-    ULPI_DAT_4 : std_logic_vector(7 downto 0) := x"00"); -- 04 CarKit mode
+    ULPI_REG_3 : std_logic_vector(5 downto 0) := "000111"; -- 0x07
+    ULPI_DAT_3 : std_logic_vector(7 downto 0) := x"08");
+    -- ULPI_REG_4 : std_logic_vector(5 downto 0) := "001000"; -- 0x08 set
+    -- ULPI_DAT_4 : std_logic_vector(7 downto 0) := x"00"); -- 04 CarKit mode
   port (
     clk_i  : in  std_logic; -- 60 MHz input from a PHY
     rst_i  : in  std_logic;
@@ -55,7 +55,8 @@ architecture rtl of ulpi_init_seq is
 
   type init_fsm_t is (init_idle_st, init_start_st,
                       init_wr1_st, init_wr2_st, init_wr3_st,
-                      init_wr4_st, init_done_st);
+                      -- init_wr4_st,
+                      init_done_st);
   signal init_fsm_state : init_fsm_t;
   signal init_fsm_next  : init_fsm_t;
 
@@ -229,18 +230,18 @@ begin
         if ulpi_wr_done = '0' then
           init_fsm_next <= init_wr3_st;
         else
-          init_fsm_next <= init_wr4_st;
-        end if;
-
-      when init_wr4_st =>
-        ulpi_reg <= ULPI_REG_4;
-        ulpi_dat <= ULPI_DAT_4;
-        ulpi_wr_start <= '1';
-        if ulpi_wr_done = '0' then
-          init_fsm_next <= init_wr4_st;
-        else
           init_fsm_next <= init_done_st;
         end if;
+
+      -- when init_wr4_st =>
+      --   ulpi_reg <= ULPI_REG_4;
+      --   ulpi_dat <= ULPI_DAT_4;
+      --   ulpi_wr_start <= '1';
+      --   if ulpi_wr_done = '0' then
+      --     init_fsm_next <= init_wr4_st;
+      --   else
+      --     init_fsm_next <= init_done_st;
+      --   end if;
 
       when init_done_st =>
         done <= '1';
