@@ -35,14 +35,14 @@ LOGFILE_PNR ?= $(LOGDIR)/$(TOP)_pnr.log
 define run_synthesis
   @$(GHDL) import $(GHDL_FLAGS) -P$(SYNTHDIR) --warn-no-default-binding $(VHDL_SRC)
   @echo
-  @echo "### Analyze VHDL files"
+  @echo "## Analyze VHDL files"
   @for f in `$(GHDL) elab-order $(GHDL_FLAGS) --warn-no-binding $(TOP)`; do \
     echo "  " `basename $$f`; \
     $(GHDL) analyze $(GHDL_FLAGS) --workdir=$(SYNTHDIR) \
             -P$(SYNTHDIR) --warn-no-default-binding $$f || exit 1; \
   done
   @echo
-  @echo "### Run Yosys synthesis for" $(TOP)
+  @echo "## Run Yosys synthesis for" $(TOP)
   @echo
   $(YOSYS) -ql $(LOGFILE_SYN) \
   -p 'ghdl $(GHDL_FLAGS) --workdir=$(SYNTHDIR) -P$(SYNTHDIR) $(EXTRA_GHDL_FLAGS) --vendor-library=$(CC_LIB_NAME) $(TOP)' \
@@ -53,7 +53,7 @@ endef
 
 define run_place_and_route
   @echo
-  @echo "### Run Place and Route"
+  @echo "## Run Place and Route"
   @echo
   $(PR) --device $(DEVICE) \
         --json $(JNETLST) \
@@ -61,7 +61,7 @@ define run_place_and_route
         -o out=$(strip $(1))/$(notdir $(CFG)) \
         $(PRFLAGS) > $(3) 2>&1
   @echo
-  @echo "### Create configuration bitstream" $(BIT)
+  @echo "## Create configuration bitstream" $(BIT)
   @echo
   (cd $(1) && $(PACK) $(notdir $(CFG)) $(notdir $(BIT))) >> $(3)
 endef
