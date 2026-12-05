@@ -1,0 +1,1 @@
+../../../ila/src/edge_detect.vhd

@@ -19,7 +19,7 @@ TOP := $(notdir $(PWD))
 
 VHDL_SRC := $(wildcard src/*.vhd)
 
-ILA_SRC := src-ila
+ILA_SRC := ila/src
 VHDL_SRC += $(ILA_SRC)/ddff.vhd
 VHDL_SRC += $(ILA_SRC)/dpram.vhd
 VHDL_SRC += $(ILA_SRC)/edge_detect.vhd
