@@ -67,6 +67,7 @@ end entity usb3;
 architecture rtl of usb3 is
   constant ILA_DATA_WIDTH : integer := 20;
   signal ila_data : std_logic_vector(ILA_DATA_WIDTH-1 downto 0);
+  signal ila_gate : std_logic;
   signal ila_clk  : std_logic;
 
   signal btn_a, btn_b, p1ms : std_logic;
@@ -102,12 +103,12 @@ architecture rtl of usb3 is
 begin
 
   dbg_csn <= '1';
-  dbg_clk <= clk48;
+  dbg_clk <= '0'; -- clk48;
 
   dbg_q <= (
-    0 => ulpi_dir,
-    1 => ulpi_stp_o,
-    3 => ulpi_oe,
+    -- 0 => ulpi_dir,
+    -- 1 => ulpi_stp_o,
+    -- 3 => ulpi_oe,
     others => '0');
 
   uart_tx <= 'Z';
@@ -122,12 +123,6 @@ begin
   -- USB-C Power
   pd_src_en  <= '0';
   pd_disc    <= '0';
-
-  -- usb1_vp   <= 'Z';
-  -- usb1_vm   <= 'Z';
-  -- usb1_oe_n <= '1';
-  -- usb1_con  <= ulpi_init_done; -- '0';
-  -- usb1_sus  <= '0';
 
   led_green <= reset; -- ulpi_init_done;
   led_red_n <= not ulpi_init_rst;
@@ -288,14 +283,14 @@ begin
 
   usb1_rst <= reset or not pll48_lock or not ulpi_init_done;
 
-  ila_clk <= ulpi_clk;
-  ila_data <= (
-    7 downto 0 => ulpi_dat_o,
-    8  => ulpi_oe,
-    9  => ulpi_stp_o,
-    10 => ulpi_dir,
-    11 => ulpi_nxt,
-    others => '0');
+  -- ila_clk <= ulpi_clk;
+  -- ila_data <= (
+  --   7 downto 0 => ulpi_dat_o,
+  --   8  => ulpi_oe,
+  --   9  => ulpi_stp_o,
+  --   10 => ulpi_dir,
+  --   11 => ulpi_nxt,
+  --   others => '0');
 
   usb1_rst_p: entity work.rst_delay
     generic map (
@@ -305,27 +300,29 @@ begin
       rst_i => usb1_rst,
       rst_o => usb1_reset);
 
-  usb1_oe_n <= '1';
-  usb1_sus  <= '0';
-  usb1_con  <= '0';
-  -- usb1_sie_i: entity usb.fs_sie
-  --   port map (
-  --     clk48   => clk48,
-  --     reset   => usb1_reset,
+  -- usb1_oe_n <= '1';
+  -- usb1_sus  <= '0';
+  -- usb1_con  <= '0';
 
-  --     debug   => ila_data,
+  usb1_sie_i: entity usb.fs_sie
+    port map (
+      clk48   => clk48,
+      reset   => usb1_reset,
 
-  --     -- I/O to ST micro STUSB03E transceiver
-  --     fs_dp   => usb1_vp,
-  --     fs_dm   => usb1_vm,
-  --     fs_rcv  => usb1_rcv,
-  --     fs_oen  => usb1_oe_n,
-  --     fs_con  => usb1_con,
-  --     fs_sus  => usb1_sus,
-  --     fs_bdet => '1'); -- it's already accounted for in the reset and clk48 signals
+      debug   => ila_data,
+      d_gate  => ila_gate,
+
+      -- I/O to ST micro STUSB03E transceiver
+      fs_dp   => usb1_vp,
+      fs_dm   => usb1_vm,
+      fs_rcv  => usb1_rcv,
+      fs_oen  => usb1_oe_n,
+      fs_con  => usb1_con,
+      fs_sus  => usb1_sus,
+      fs_bdet => '1'); -- it's already accounted for in the reset and clk48 signals
 
   -- In-system Logic Analyzer
-  -- ila_clk  <= clk48;
+  ila_clk  <= clk48;
 
   i_la: entity work.la
     generic map (
@@ -339,6 +336,7 @@ begin
       tdo_o => tdo_o,
 
       clk   => ila_clk,
+      gate  => ila_gate,
       data  => ila_data);
 
 end architecture rtl;
